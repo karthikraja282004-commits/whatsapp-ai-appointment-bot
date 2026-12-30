@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SparkCare Dental &amp; Aesthetic Clinic — WhatsApp AI Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .whatsapp-bg {
+      background-color: #efeae2;
+      background-image: radial-gradient(#d8d2c7 0.75px, transparent 0.75px);
+      background-size: 16px 16px;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen">
+  <!-- Top Navbar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+          SC
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            SparkCare Dental &amp; Aesthetic Clinic
+          </h1>
+          <p class="text-xs text-slate-500">
+            WhatsApp AI Lead &amp; Appointment Booking Bot &bull; Coimbatore
+          </p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap justify-end">
+        <span id="groq-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          Checking status...
+        </span>
+        <span id="twilio-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+          <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+          Twilio...
+        </span>
+        <button
+          id="refresh-btn"
+          onclick="fetchDashboardData()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-700 transition"
+        >
+          Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total Leads</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <p id="kpi-total-leads" class="text-3xl font-bold text-slate-900">0</p>
+          <span class="text-xs text-slate-500" id="kpi-qualified-sub">0 qualified</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Confirmed Bookings</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <p id="kpi-confirmed-appointments" class="text-3xl font-bold text-emerald-600">0</p>
+          <span class="text-xs text-slate-500" id="kpi-cancelled-sub">0 cancelled</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Lead Conversion</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <p id="kpi-conversion-rate" class="text-3xl font-bold text-indigo-600">0%</p>
+          <span class="text-xs text-slate-500">booked / total</span>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Messages Processed</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <p id="kpi-total-messages" class="text-3xl font-bold text-slate-900">0</p>
+          <span class="text-xs text-emerald-600 font-medium" id="last-updated-label">Auto-refresh 5s</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 2-column Grid: Tables (left 7 cols) + WhatsApp Simulator (right 5 cols) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left Column: Appointments, Leads, Chat Logs -->
+      <div class="lg:col-span-7 space-y-6">
+        <!-- Appointments Card -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Appointments</h2>
+              <p class="text-xs text-slate-500">Confirmed &amp; cancelled clinic slots (10:00 AM – 6:00 PM)</p>
+            </div>
+            <span id="appointments-count-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+              0 records
+            </span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-100 text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th class="px-4 py-3 text-left">Booking</th>
+                  <th class="px-4 py-3 text-left">Patient</th>
+                  <th class="px-4 py-3 text-left">Service</th>
+                  <th class="px-4 py-3 text-left">Date &amp; Slot</th>
+                  <th class="px-4 py-3 text-left">Status</th>
+                  <th class="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="appointments-tbody" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="6" class="px-4 py-8 text-center text-slate-400 text-sm">
+                    No appointments booked yet. Try booking in the WhatsApp Simulator!
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Leads Card -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Leads CRM</h2>
+              <p class="text-xs text-slate-500">Automatically captured and qualified from WhatsApp chats</p>
+            </div>
+            <span id="leads-count-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+              0 leads
+            </span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-100 text-sm">
+              <thead class="bg-slate-50 text-xs font-semibold text-slate-500 uppercase">
+                <tr>
+                  <th class="px-4 py-3 text-left">Name / Phone</th>
+                  <th class="px-4 py-3 text-left">Service Interest</th>
+                  <th class="px-4 py-3 text-left">Status</th>
+                  <th class="px-4 py-3 text-left">Notes</th>
+                  <th class="px-4 py-3 text-right">WhatsApp</th>
+                </tr>
+              </thead>
+              <tbody id="leads-tbody" class="divide-y divide-slate-100">
+                <tr>
+                  <td colspan="5" class="px-4 py-8 text-center text-slate-400 text-sm">
+                    No leads captured yet. Send a message in the simulator to begin.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Recent Chat Logs -->
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Recent Message Audit Log</h2>
+              <p class="text-xs text-slate-500">Latest inbound &amp; outbound messages stored in SQLite</p>
+            </div>
+          </div>
+          <div id="recent-logs-list" class="divide-y divide-slate-100 max-h-64 overflow-y-auto scrollbar-thin">
+            <p class="px-5 py-6 text-center text-slate-400 text-sm">No messages logged yet.</p>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Interactive WhatsApp Chat Simulator -->
+      <div class="lg:col-span-5 lg:sticky lg:top-20">
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden flex flex-col h-[680px]">
+          <!-- WhatsApp Header -->
+          <div class="bg-[#075E54] text-white px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center font-bold text-sm">
+                AI
+              </div>
+              <div>
+                <h2 class="text-sm font-bold leading-tight">SparkCare AI Receptionist</h2>
+                <p id="sim-model-subtitle" class="text-[11px] text-emerald-100">WhatsApp Chat Simulator &bull; Groq AI</p>
+              </div>
+            </div>
+            <button
+              onclick="clearSimulatorView()"
+              title="Clear local chat view"
+              class="text-xs px-2 py-1 rounded bg-white/10 hover:bg-white/20 transition"
+            >
+              Clear View
+            </button>
+          </div>
+
+          <!-- Mode Switcher Tabs -->
+          <div class="bg-[#064e46] px-3 py-1.5 flex items-center gap-2 text-xs">
+            <button
+              id="tab-btn-simulator"
+              onclick="switchPanelTab('simulator')"
+              class="flex-1 py-1.5 rounded-lg font-semibold bg-white text-[#075E54] shadow-sm transition"
+            >
+              AI Chat Simulator
+            </button>
+            <button
+              id="tab-btn-send"
+              onclick="switchPanelTab('send')"
+              class="flex-1 py-1.5 rounded-lg font-semibold text-emerald-100 hover:bg-white/10 transition"
+            >
+              Send Direct WhatsApp
+            </button>
+          </div>
+
+          <!-- TAB 1: Simulator Panel -->
+          <div id="panel-simulator" class="flex-1 flex flex-col min-h-0">
+          <!-- Simulated Sender Phone Bar -->
+          <div class="bg-slate-50 border-b border-slate-200 px-3 py-2 flex flex-wrap items-center gap-2 text-xs">
+            <label for="sim-phone" class="font-semibold text-slate-600">Sender:</label>
+            <input
+              id="sim-phone"
+              type="text"
+              value="+919876543210"
+              class="flex-1 min-w-[140px] px-2.5 py-1 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              placeholder="+919876543210"
+            />
+            <button
+              onclick="switchPhone('+919876543210')"
+              class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium"
+            >
+              User 1
+            </button>
+            <button
+              onclick="switchPhone('+919876501234')"
+              class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium"
+            >
+              User 2
+            </button>
+          </div>
+
+          <!-- Quick Prompt Chips -->
+          <div class="bg-white border-b border-slate-100 px-3 py-2 flex gap-1.5 overflow-x-auto scrollbar-thin">
+            <button
+              onclick="useQuickPrompt('Hi! What services and prices do you offer?')"
+              class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
+            >
+              Services &amp; Prices
+            </button>
+            <button
+              onclick="useQuickPrompt('Teeth cleaning price enna bro? Tomorrow morning slots irukka?')"
+              class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition"
+            >
+              Tanglish Query
+            </button>
+            <button
+              onclick="useQuickPrompt('Check available slots for tomorrow')"
+              class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition"
+            >
+              Check Tomorrow Slots
+            </button>
+            <button
+              onclick="useQuickPrompt('My name is Karthik, please book Teeth Cleaning tomorrow at 11:00 AM')"
+              class="shrink-0 text-[11px] px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition"
+            >
+              Book 11 AM Slot
+            </button>
+          </div>
+
+          <!-- Chat Thread -->
+          <div id="chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 whatsapp-bg scrollbar-thin">
+            <div class="mx-auto max-w-xs text-center bg-amber-50/90 border border-amber-200/80 text-amber-900 text-[11px] px-3 py-1.5 rounded-lg shadow-sm">
+              Messages here call <code class="font-mono font-semibold">POST /api/simulate-chat</code> using the exact same LangGraph agent &amp; SQLite pipeline as Twilio WhatsApp.
+            </div>
+          </div>
+
+          <!-- Chat Composer -->
+          <form id="chat-form" onsubmit="sendSimulatedMessage(event)" class="bg-slate-100 border-t border-slate-200 p-3 flex items-center gap-2">
+            <input
+              id="sim-input"
+              type="text"
+              autocomplete="off"
+              placeholder="Type a WhatsApp message (English or Tanglish)..."
+              class="flex-1 px-3.5 py-2.5 rounded-full border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              required
+            />
+            <button
+              id="send-btn"
+              type="submit"
+              class="px-4 py-2.5 rounded-full bg-[#075E54] hover:bg-[#064e46] text-white text-sm font-semibold shadow-sm transition disabled:opacity-50"
+            >
+              Send
+            </button>
+          </form>
+          </div>
+
+          <!-- TAB 2: Send Direct WhatsApp Panel -->
+          <div id="panel-send" class="hidden flex-1 flex flex-col p-4 space-y-3 overflow-y-auto bg-slate-50">
+            <div class="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 space-y-1">
+              <p class="font-bold text-slate-900">Send Direct WhatsApp</p>
+              <p>Enter any 10-digit Indian number (e.g. <code class="font-mono">9876543210</code>) or international E.164 (<code class="font-mono">+919876543210</code>). Send immediately via WhatsApp Web / App or Twilio API.</p>
+            </div>
+
+            <form id="wa-send-form" onsubmit="sendViaTwilioApi(event)" class="space-y-3 flex-1 flex flex-col">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="wa-phone" class="text-xs font-semibold text-slate-700">Phone Number</label>
+                  <span id="wa-phone-preview" class="text-[11px] font-mono text-emerald-700"></span>
+                </div>
+                <input
+                  id="wa-phone"
+                  type="text"
+                  oninput="updateNormalizedPhonePreview()"
+                  placeholder="+919876543210 or 9876543210"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  required
+                />
+              </div>
+
+              <div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1.5">
+                  <label for="wa-message" class="text-xs font-semibold text-slate-700">Message</label>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button type="button" onclick="fillWhatsAppTemplate('appointment_reminder')" class="text-[11px] px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100">Appointment Reminder</button>
+                    <button type="button" onclick="fillWhatsAppTemplate('follow_up')" class="text-[11px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">Follow-Up</button>
+                    <button type="button" id="ai-draft-btn" onclick="draftMessageWithAI()" class="text-[11px] px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 font-semibold">AI Draft</button>
+                  </div>
+                </div>
+                <textarea
+                  id="wa-message"
+                  rows="5"
+                  placeholder="Type your message, choose a quick template, or click AI Draft..."
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  required
+                ></textarea>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <select id="wa-draft-purpose" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-700">
+                  <option value="follow_up">AI Purpose: Follow-Up</option>
+                  <option value="appointment_reminder">AI Purpose: Reminder</option>
+                  <option value="promo">AI Purpose: Clinic Promo</option>
+                </select>
+                <input
+                  id="wa-draft-notes"
+                  type="text"
+                  placeholder="Optional AI notes (e.g. Tanglish)..."
+                  class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                />
+              </div>
+
+              <div id="wa-send-status" class="hidden rounded-xl p-3 text-xs space-y-1"></div>
+
+              <div class="pt-1 flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  onclick="sendViaWhatsAppWeb()"
+                  class="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition"
+                >
+                  Send via WhatsApp Web / App
+                </button>
+                <button
+                  id="wa-twilio-btn"
+                  type="submit"
+                  class="flex-1 py-2.5 px-3 rounded-xl bg-[#075E54] hover:bg-[#064e46] text-white text-xs sm:text-sm font-semibold shadow-sm transition disabled:opacity-50"
+                >
+                  Send via Twilio API
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const chatMessagesEl = document.getElementById("chat-messages");
+    const simPhoneEl = document.getElementById("sim-phone");
+    const simInputEl = document.getElementById("sim-input");
+    const sendBtnEl = document.getElementById("send-btn");
+
+    // Store per-phone local message bubbles + latest dashboard entities for quick pre-fill
+    const localThreads = {};
+    let leadsById = {};
+    let appointmentsById = {};
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function formatWhatsAppText(text) {
+      // Minimal safe WhatsApp *bold* formatting + newlines
+      return escapeHtml(text)
+        .replace(/\*(.*?)\*/g, "<strong>$1</strong>")
+        .replace(/\n/g, "<br>");
+    }
+
+    function formatTime(isoStr) {
+      if (!isoStr) {
+        return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function statusBadge(status) {
+      const styles = {
+        new: "bg-slate-100 text-slate-700",
+        qualified: "bg-amber-100 text-amber-800",
+        booked: "bg-emerald-100 text-emerald-800",
+        confirmed: "bg-emerald-100 text-emerald-800",
+        cancelled: "bg-rose-100 text-rose-700",
+      };
+      const cls = styles[status] || "bg-slate-100 text-slate-700";
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold capitalize ${cls}">${escapeHtml(status)}</span>`;
+    }
+
+    function renderChatThread(phone) {
+      const msgs = localThreads[phone] || [];
+      const banner = `
+        <div class="mx-auto max-w-xs text-center bg-amber-50/90 border border-amber-200/80 text-amber-900 text-[11px] px-3 py-1.5 rounded-lg shadow-sm">
+          Active thread for <span class="font-mono font-semibold">${escapeHtml(phone)}</span>
+        </div>`;
+
+      if (msgs.length === 0) {
+        chatMessagesEl.innerHTML = banner;
+        return;
+      }
+
+      const bubbles = msgs.map((m) => {
+        const isUser = m.role === "user";
+        const align = isUser ? "justify-end" : "justify-start";
+        const bg = isUser
+          ? "bg-[#d9fdd3] text-slate-900 rounded-2xl rounded-tr-sm"
+          : m.isError
+          ? "bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl rounded-tl-sm"
+          : "bg-white text-slate-900 rounded-2xl rounded-tl-sm";
+
+        return `
+          <div class="flex ${align}">
+            <div class="max-w-[85%] px-3.5 py-2 shadow-sm text-sm leading-relaxed ${bg}">
+              <div>${formatWhatsAppText(m.content)}</div>
+              <div class="text-[10px] text-slate-400 text-right mt-1">${escapeHtml(m.time || "")}</div>
+            </div>
+          </div>`;
+      });
+
+      chatMessagesEl.innerHTML = banner + bubbles.join("");
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    }
+
+    function switchPanelTab(tab) {
+      const simPanel = document.getElementById("panel-simulator");
+      const sendPanel = document.getElementById("panel-send");
+      const simBtn = document.getElementById("tab-btn-simulator");
+      const sendBtn = document.getElementById("tab-btn-send");
+      if (tab === "send") {
+        simPanel.classList.add("hidden");
+        sendPanel.classList.remove("hidden");
+        sendBtn.className = "flex-1 py-1.5 rounded-lg font-semibold bg-white text-[#075E54] shadow-sm transition";
+        simBtn.className = "flex-1 py-1.5 rounded-lg font-semibold text-emerald-100 hover:bg-white/10 transition";
+      } else {
+        sendPanel.classList.add("hidden");
+        simPanel.classList.remove("hidden");
+        simBtn.className = "flex-1 py-1.5 rounded-lg font-semibold bg-white text-[#075E54] shadow-sm transition";
+        sendBtn.className = "flex-1 py-1.5 rounded-lg font-semibold text-emerald-100 hover:bg-white/10 transition";
+      }
+    }
+
+    function normalizePhoneForInput(rawPhone) {
+      let cleaned = String(rawPhone || "").trim();
+      if (cleaned.toLowerCase().startsWith("whatsapp:")) {
+        cleaned = cleaned.split(":", 2)[1].trim();
+      }
+      cleaned = cleaned.replace(/[\s\-()]/g, "");
+      if (cleaned && !cleaned.startsWith("+") && /^\d+$/.test(cleaned)) {
+        if (cleaned.length === 10) cleaned = "+91" + cleaned;
+        else if (cleaned.length === 11 && cleaned.startsWith("0")) cleaned = "+91" + cleaned.slice(1);
+        else cleaned = "+" + cleaned;
+      }
+      return cleaned;
+    }
+
+    function updateNormalizedPhonePreview() {
+      const val = document.getElementById("wa-phone").value;
+      const normalized = normalizePhoneForInput(val);
+      const preview = document.getElementById("wa-phone-preview");
+      preview.textContent = normalized.length >= 10 ? `→ ${normalized}` : "";
+    }
+
+    function prefillDirectWhatsApp(phone, suggestedMsg = "", purpose = "follow_up") {
+      document.getElementById("wa-phone").value = phone || "";
+      updateNormalizedPhonePreview();
+      if (suggestedMsg) {
+        document.getElementById("wa-message").value = suggestedMsg;
+      }
+      document.getElementById("wa-draft-purpose").value = purpose;
+      document.getElementById("wa-send-status").classList.add("hidden");
+      switchPanelTab("send");
+      document.getElementById("wa-message").focus();
+    }
+
+    function messageLeadById(leadId) {
+      const lead = leadsById[leadId];
+      if (!lead) return;
+      const greeting = lead.name ? `Hi ${lead.name}!` : "Vanakkam!";
+      const svc = lead.interested_service ? ` regarding *${lead.interested_service}*` : "";
+      const msg = `${greeting} Following up from *SparkCare Dental & Aesthetic Clinic* (Coimbatore)${svc}. Would you like us to reserve an appointment slot (10:00 AM – 6:00 PM, Mon–Sat)?`;
+      prefillDirectWhatsApp(lead.phone_number, msg, "follow_up");
+    }
+
+    function messageAppointmentById(apptId) {
+      const appt = appointmentsById[apptId];
+      if (!appt) return;
+      const msg = `Hi ${appt.customer_name}! Friendly reminder from *SparkCare Dental & Aesthetic Clinic* (RS Puram, Coimbatore) for your *${appt.service}* appointment (*${appt.booking_id}*) on *${appt.appointment_date}* at *${appt.time_slot}*. Reply if you need any changes!`;
+      prefillDirectWhatsApp(appt.phone_number, msg, "appointment_reminder");
+    }
+
+    function fillWhatsAppTemplate(kind) {
+      const box = document.getElementById("wa-message");
+      document.getElementById("wa-draft-purpose").value = kind;
+      if (kind === "appointment_reminder") {
+        box.value = "Hi! Friendly reminder from *SparkCare Dental & Aesthetic Clinic* (RS Puram, Coimbatore) regarding your upcoming dental appointment. Please reply to confirm or reschedule!";
+      } else {
+        box.value = "Vanakkam! Following up from *SparkCare Dental & Aesthetic Clinic* (Coimbatore). Which dental service or appointment slot (10:00 AM – 6:00 PM, Mon–Sat) can we book for you?";
+      }
+    }
+
+    function showWhatsAppToast(kind, message, waLink = "") {
+      const box = document.getElementById("wa-send-status");
+      const styles = {
+        success: "rounded-xl p-3 text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 space-y-1",
+        info: "rounded-xl p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900 space-y-1",
+        error: "rounded-xl p-3 text-xs bg-rose-50 border border-rose-200 text-rose-800 space-y-1",
+        loading: "rounded-xl p-3 text-xs bg-slate-100 border border-slate-200 text-slate-700 space-y-1",
+      };
+      box.className = styles[kind] || styles.info;
+      const linkHtml = waLink
+        ? `<div><a href="${escapeHtml(waLink)}" target="_blank" rel="noopener noreferrer" class="underline font-semibold">Open WhatsApp link directly →</a></div>`
+        : "";
+      box.innerHTML = `<div>${escapeHtml(message)}</div>${linkHtml}`;
+      box.classList.remove("hidden");
+    }
+
+    function buildClientWaMeLink(rawPhone, message) {
+      const normalized = normalizePhoneForInput(rawPhone);
+      const digits = normalized.replace(/\D/g, "");
+      if (digits.length < 8) return "";
+      const cleanedMsg = String(message || "").trim();
+      return cleanedMsg
+        ? `https://wa.me/${digits}?text=${encodeURIComponent(cleanedMsg)}`
+        : `https://wa.me/${digits}`;
+    }
+
+    async function draftMessageWithAI() {
+      const phone = document.getElementById("wa-phone").value.trim();
+      const purpose = document.getElementById("wa-draft-purpose").value;
+      const notes = document.getElementById("wa-draft-notes").value.trim();
+      if (normalizePhoneForInput(phone).replace(/\D/g, "").length < 8) {
+        showWhatsAppToast("error", "Enter a valid phone number first (e.g., 9876543210).");
+        return;
+      }
+
+      const btn = document.getElementById("ai-draft-btn");
+      const origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Drafting...";
+      showWhatsAppToast("loading", "Generating personalized WhatsApp draft with Groq AI...");
+
+      try {
+        const res = await fetch("/api/draft-message", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone_number: phone, purpose, notes }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showWhatsAppToast("error", data.detail || "AI draft failed.");
+        } else {
+          document.getElementById("wa-message").value = data.draft;
+          showWhatsAppToast("success", "AI draft generated! Review and click Send.");
+        }
+      } catch (err) {
+        showWhatsAppToast("error", `Network error: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+    }
+
+    async function sendViaWhatsAppWeb() {
+      const phone = document.getElementById("wa-phone").value.trim();
+      const message = document.getElementById("wa-message").value.trim();
+      const immediateLink = buildClientWaMeLink(phone, message);
+      if (!immediateLink) {
+        showWhatsAppToast("error", "Please enter a valid phone number (e.g., 9876543210 or +919876543210).");
+        return;
+      }
+      if (!message) {
+        showWhatsAppToast("error", "Please enter a message before sending.");
+        return;
+      }
+
+      // Open synchronously on click so browser popup blockers don't intercept it
+      window.open(immediateLink, "_blank", "noopener,noreferrer");
+
+      try {
+        const res = await fetch("/api/send-whatsapp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone_number: phone, message, mode: "link" }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showWhatsAppToast("error", data.detail || "Failed to log WhatsApp link.");
+        } else {
+          showWhatsAppToast("success", "WhatsApp Web/App opened & message logged to CRM.", data.wa_link);
+          await fetchDashboardData();
+        }
+      } catch (err) {
+        showWhatsAppToast("info", "Opened WhatsApp Web/App (could not log to server: " + err.message + ").", immediateLink);
+      }
+    }
+
+    async function sendViaTwilioApi(event) {
+      event.preventDefault();
+      const phone = document.getElementById("wa-phone").value.trim();
+      const message = document.getElementById("wa-message").value.trim();
+      const btn = document.getElementById("wa-twilio-btn");
+
+      showWhatsAppToast("loading", "Sending WhatsApp message...");
+      btn.disabled = true;
+
+      try {
+        const res = await fetch("/api/send-whatsapp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone_number: phone, message, mode: "twilio" }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showWhatsAppToast("error", data.detail || "Failed to send via Twilio.");
+        } else if (data.status === "sent") {
+          showWhatsAppToast("success", `Sent via Twilio to ${data.to} (SID: ${data.sid || "queued"}).`);
+          await fetchDashboardData();
+        } else {
+          showWhatsAppToast("info", data.note || "Twilio not configured; open link to send directly.", data.wa_link);
+          await fetchDashboardData();
+        }
+      } catch (err) {
+        showWhatsAppToast("error", `Network error: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function switchPhone(phone) {
+      simPhoneEl.value = phone;
+      renderChatThread(phone);
+    }
+
+    function clearSimulatorView() {
+      const phone = simPhoneEl.value.trim() || "+919876543210";
+      localThreads[phone] = [];
+      renderChatThread(phone);
+    }
+
+    function useQuickPrompt(text) {
+      simInputEl.value = text;
+      simInputEl.focus();
+    }
+
+    async function sendSimulatedMessage(event) {
+      event.preventDefault();
+      const phone = simPhoneEl.value.trim() || "+919876543210";
+      const message = simInputEl.value.trim();
+      if (!message) return;
+
+      if (!localThreads[phone]) localThreads[phone] = [];
+      localThreads[phone].push({
+        role: "user",
+        content: message,
+        time: formatTime(),
+      });
+      simInputEl.value = "";
+      renderChatThread(phone);
+
+      // Show typing indicator
+      const typingId = "typing-indicator";
+      const typingHtml = `
+        <div id="${typingId}" class="flex justify-start">
+          <div class="bg-white px-3.5 py-2 rounded-2xl rounded-tl-sm shadow-sm text-xs text-slate-500 italic">
+            SparkCare AI is typing...
+          </div>
+        </div>`;
+      chatMessagesEl.insertAdjacentHTML("beforeend", typingHtml);
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+
+      sendBtnEl.disabled = true;
+      try {
+        const res = await fetch("/api/simulate-chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone_number: phone, message }),
+        });
+        const data = await res.json();
+        document.getElementById(typingId)?.remove();
+
+        if (!res.ok) {
+          localThreads[phone].push({
+            role: "assistant",
+            content: data.detail || "Request failed.",
+            time: formatTime(),
+            isError: true,
+          });
+        } else {
+          localThreads[phone].push({
+            role: "assistant",
+            content: data.reply,
+            time: formatTime(),
+          });
+        }
+        renderChatThread(phone);
+        await fetchDashboardData();
+      } catch (err) {
+        document.getElementById(typingId)?.remove();
+        localThreads[phone].push({
+          role: "assistant",
+          content: `Network error: ${err.message}`,
+          time: formatTime(),
+          isError: true,
+        });
+        renderChatThread(phone);
+      } finally {
+        sendBtnEl.disabled = false;
+        simInputEl.focus();
+      }
+    }
+
+    async function cancelAppointment(appointmentId) {
+      try {
+        const res = await fetch(`/api/appointments/${appointmentId}/cancel`, {
+          method: "PATCH",
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          alert(err.detail || "Failed to cancel appointment");
+          return;
+        }
+        await fetchDashboardData();
+      } catch (err) {
+        alert(`Failed to cancel appointment: ${err.message}`);
+      }
+    }
+
+    async function fetchDashboardData() {
+      try {
+        const res = await fetch("/api/dashboard-data");
+        if (!res.ok) return;
+        const data = await res.json();
+
+        // Update Groq config status pill & simulator subtitle
+        const pill = document.getElementById("groq-status-pill");
+        const modelName = data.groq_model || "Groq AI";
+        const subtitle = document.getElementById("sim-model-subtitle");
+        if (subtitle) {
+          subtitle.textContent = `WhatsApp Chat Simulator • ${modelName}`;
+        }
+        if (data.groq_configured) {
+          pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700";
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Groq (${escapeHtml(modelName)}) Ready`;
+        } else {
+          pill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800";
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span>Set GROQ_API_KEY in .env`;
+        }
+
+        const twilioPill = document.getElementById("twilio-status-pill");
+        if (data.twilio_configured) {
+          twilioPill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700";
+          twilioPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span>Twilio Ready`;
+        } else {
+          twilioPill.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600";
+          twilioPill.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-400"></span>Twilio Optional (wa.me ready)`;
+        }
+
+        // Update KPIs
+        const kpis = data.kpis || {};
+        document.getElementById("kpi-total-leads").textContent = kpis.total_leads ?? 0;
+        document.getElementById("kpi-qualified-sub").textContent = `${kpis.qualified_leads ?? 0} qualified`;
+        document.getElementById("kpi-confirmed-appointments").textContent = kpis.confirmed_appointments ?? 0;
+        document.getElementById("kpi-cancelled-sub").textContent = `${kpis.cancelled_appointments ?? 0} cancelled`;
+        document.getElementById("kpi-conversion-rate").textContent = `${kpis.conversion_rate_pct ?? 0}%`;
+        document.getElementById("kpi-total-messages").textContent = kpis.total_messages ?? 0;
+
+        // Render Appointments
+        const appointments = data.appointments || [];
+        appointmentsById = Object.fromEntries(appointments.map((a) => [a.id, a]));
+        document.getElementById("appointments-count-badge").textContent = `${appointments.length} records`;
+        const apptTbody = document.getElementById("appointments-tbody");
+        if (appointments.length === 0) {
+          apptTbody.innerHTML = `
+            <tr>
+              <td colspan="6" class="px-4 py-8 text-center text-slate-400 text-sm">
+                No appointments booked yet. Try booking in the WhatsApp Simulator!
+              </td>
+            </tr>`;
+        } else {
+          apptTbody.innerHTML = appointments.map((a) => {
+            const msgBtn = `<button onclick="messageAppointmentById(${a.id})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition">Message</button>`;
+            const cancelBtn = a.status === "confirmed"
+              ? `<button onclick="cancelAppointment(${a.id})" class="px-2.5 py-1 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition">Cancel</button>`
+              : "";
+
+            return `
+              <tr class="hover:bg-slate-50/70">
+                <td class="px-4 py-3 font-mono text-xs font-bold text-slate-700">${escapeHtml(a.booking_id)}</td>
+                <td class="px-4 py-3">
+                  <div class="font-semibold text-slate-900">${escapeHtml(a.customer_name)}</div>
+                  <div class="text-xs font-mono text-slate-500">${escapeHtml(a.phone_number)}</div>
+                </td>
+                <td class="px-4 py-3 text-slate-700">${escapeHtml(a.service)}</td>
+                <td class="px-4 py-3">
+                  <div class="font-medium text-slate-900">${escapeHtml(a.appointment_date)}</div>
+                  <div class="text-xs text-slate-500">${escapeHtml(a.time_slot)}</div>
+                </td>
+                <td class="px-4 py-3">${statusBadge(a.status)}</td>
+                <td class="px-4 py-3 text-right">
+                  <div class="inline-flex items-center gap-1.5 justify-end">
+                    ${msgBtn}${cancelBtn}
+                  </div>
+                </td>
+              </tr>`;
+          }).join("");
+        }
+
+        // Render Leads
+        const leads = data.leads || [];
+        leadsById = Object.fromEntries(leads.map((l) => [l.id, l]));
+        document.getElementById("leads-count-badge").textContent = `${leads.length} leads`;
+        const leadsTbody = document.getElementById("leads-tbody");
+        if (leads.length === 0) {
+          leadsTbody.innerHTML = `
+            <tr>
+              <td colspan="5" class="px-4 py-8 text-center text-slate-400 text-sm">
+                No leads captured yet. Send a message in the simulator to begin.
+              </td>
+            </tr>`;
+        } else {
+          leadsTbody.innerHTML = leads.map((l) => `
+            <tr class="hover:bg-slate-50/70">
+              <td class="px-4 py-3">
+                <div class="font-semibold text-slate-900">${escapeHtml(l.name || "Unknown")}</div>
+                <div class="text-xs font-mono text-slate-500">${escapeHtml(l.phone_number)}</div>
+              </td>
+              <td class="px-4 py-3 text-slate-700">${escapeHtml(l.interested_service || "—")}</td>
+              <td class="px-4 py-3">${statusBadge(l.status)}</td>
+              <td class="px-4 py-3 text-xs text-slate-500 max-w-xs truncate" title="${escapeHtml(l.notes)}">${escapeHtml(l.notes || "—")}</td>
+              <td class="px-4 py-3 text-right">
+                <button
+                  onclick="messageLeadById(${l.id})"
+                  class="px-2.5 py-1 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 transition"
+                >
+                  Message
+                </button>
+              </td>
+            </tr>`
+          ).join("");
+        }
+
+        // Render Recent Chat Logs
+        const messages = data.recent_messages || [];
+        const logsEl = document.getElementById("recent-logs-list");
+        if (messages.length === 0) {
+          logsEl.innerHTML = `<p class="px-5 py-6 text-center text-slate-400 text-sm">No messages logged yet.</p>`;
+        } else {
+          logsEl.innerHTML = messages.map((m) => {
+            const roleBadge = m.role === "user"
+              ? `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold text-[10px] uppercase">User</span>`
+              : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[10px] uppercase">Bot</span>`;
+            return `
+              <div class="px-5 py-2.5 text-xs flex items-start justify-between gap-3">
+                <div class="space-y-0.5 min-w-0">
+                  <div class="flex items-center gap-2">
+                    ${roleBadge}
+                    <span class="font-mono text-slate-500">${escapeHtml(m.phone_number)}</span>
+                  </div>
+                  <p class="text-slate-700 break-words">${escapeHtml(m.content)}</p>
+                </div>
+                <span class="shrink-0 text-[11px] text-slate-400">${formatTime(m.timestamp)}</span>
+              </div>`;
+          }).join("");
+        }
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+      }
+    }
+
+    // Initial load + 5-second auto-refresh
+    renderChatThread(simPhoneEl.value.trim());
+    fetchDashboardData();
+    setInterval(fetchDashboardData, 5000);
+  </script>
+</body>
+</html>
